@@ -1,10 +1,10 @@
 .PHONY: test
 test:
-	go test -race ./
+	go test -race ./...
 
 .PHONY: lint
 lint:
-	golangci-lint run 
+	golangci-lint run
 
 .PHONY: run
 run:
