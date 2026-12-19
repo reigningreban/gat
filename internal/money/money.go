@@ -154,3 +154,54 @@ func (m Money) Subtract(o Money) (Money, error) {
 
 	return NewMoney(m.amount-o.amount, m.currency)
 }
+
+// Compare returns -1 if m < o, 0 if m == o, and 1 if m > o.
+// It returns ErrCurrencyMismatch if m and o are in different currencies.
+func (m Money) Compare(o Money) (int, error) {
+	err := validateSameCurrency(m, o)
+	if err != nil {
+		return 0, err
+	}
+
+	switch {
+	case m.amount < o.amount:
+		return -1, nil
+	case m.amount > o.amount:
+		return 1, nil
+	}
+
+	return 0, nil
+}
+
+// Equal returns true if m == o, false otherwise. It returns ErrCurrencyMismatch
+// if m and o are in different currencies.
+func (m Money) Equal(o Money) (bool, error) {
+	r, err := m.Compare(o)
+	if err != nil {
+		return false, err
+	}
+
+	return r == 0, nil
+}
+
+// LessThan returns true if m < o, false otherwise. It returns ErrCurrencyMismatch
+// if m and o are in different currencies.
+func (m Money) LessThan(o Money) (bool, error) {
+	r, err := m.Compare(o)
+	if err != nil {
+		return false, err
+	}
+
+	return r < 0, nil
+}
+
+// GreaterThan returns true if m > o, false otherwise. It returns ErrCurrencyMismatch
+// if m and o are in different currencies.
+func (m Money) GreaterThan(o Money) (bool, error) {
+	r, err := m.Compare(o)
+	if err != nil {
+		return false, err
+	}
+
+	return r > 0, nil
+}

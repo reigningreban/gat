@@ -40,7 +40,7 @@ func TestNewMoney(t *testing.T) {
 	}
 }
 
-func TestAdd(t *testing.T) {
+func TestMoney_Add(t *testing.T) {
 	tests := []struct {
 		a       Money
 		b       Money
@@ -72,7 +72,7 @@ func TestAdd(t *testing.T) {
 	}
 }
 
-func TestSubtract(t *testing.T) {
+func TestMoney_Subtract(t *testing.T) {
 	tests := []struct {
 		a       Money
 		b       Money
@@ -101,5 +101,67 @@ func TestSubtract(t *testing.T) {
 					t.Errorf("%v.Subtract(%v) failed. Want %v got %v", c.a, c.b, c.want, got)
 				}
 			})
+	}
+}
+
+func TestMoney_Compare(t *testing.T) {
+	tests := []struct {
+		a               Money
+		b               Money
+		wantCompare     int
+		wantEqual       bool
+		wantGreaterThan bool
+		wantLessThan    bool
+		wantErr         error
+	}{
+		{Money{4300, "EUR"}, Money{7000, "EUR"}, -1, false, false, true, nil},
+		{Money{10, "GBP"}, Money{10, "GBP"}, 0, true, false, false, nil},
+		{Money{math.MaxInt64, "USD"}, Money{math.MinInt64, "USD"}, 1, false, true, false, nil},
+		{Money{1, "NGN"}, Money{0, "GHS"}, 0, false, false, false, ErrCurrencyMismatch},
+		{Money{-150, "KWD"}, Money{-20, "KWD"}, -1, false, false, true, nil},
+	}
+
+	for _, c := range tests {
+		t.Run(fmt.Sprintf("compare %v to %v", c.a, c.b), func(t *testing.T) {
+			// Compare
+			gotCompare, errCompare := c.a.Compare(c.b)
+			if !errors.Is(errCompare, c.wantErr) {
+				t.Fatalf("%v.Compare(%v) failed with unexpected error %v. want %v", c.a, c.b, errCompare, c.wantErr)
+			}
+
+			if gotCompare != c.wantCompare {
+				t.Errorf("%v.Compare(%v) failed, want %d, got %d", c.a, c.b, c.wantCompare, gotCompare)
+			}
+
+			// Equal
+			gotEqual, errEqual := c.a.Equal(c.b)
+			if !errors.Is(errEqual, c.wantErr) {
+				t.Fatalf("%v.Equal(%v) failed with unexpected error %v. want %v", c.a, c.b, errEqual, c.wantErr)
+			}
+
+			if gotEqual != c.wantEqual {
+				t.Errorf("%v.Equal(%v) failed, want %v, got %v", c.a, c.b, c.wantEqual, gotEqual)
+			}
+
+			// GreaterThan
+			gotGreater, errGreater := c.a.GreaterThan(c.b)
+			if !errors.Is(errGreater, c.wantErr) {
+				t.Fatalf("%v.GreaterThan(%v) failed with unexpected error %v. want %v", c.a, c.b, errGreater, c.wantErr)
+			}
+
+			if gotGreater != c.wantGreaterThan {
+				t.Errorf("%v.GreaterThan(%v) failed, want %v, got %v", c.a, c.b, c.wantGreaterThan, gotGreater)
+			}
+
+			// LessThan
+			gotLessThan, errLessThan := c.a.LessThan(c.b)
+			if !errors.Is(errLessThan, c.wantErr) {
+				t.Fatalf("%v.LessThan(%v) failed with unexpected error %v. want %v", c.a, c.b, errLessThan, c.wantErr)
+			}
+
+			if gotLessThan != c.wantLessThan {
+				t.Errorf("%v.LessThan(%v) failed, want %v, got %v", c.a, c.b, c.wantLessThan, gotLessThan)
+			}
+		})
 	}
 }
