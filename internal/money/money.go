@@ -20,6 +20,14 @@ var (
 	// ErrUnknownCurrency is returned when a currency code is not
 	// recognised.
 	ErrUnknownCurrency = errors.New("unknown currency")
+
+	// ErrTooFewParts is returned when money is split into fewer than
+	// one part.
+	ErrTooFewParts = errors.New("fewer than one part")
+
+	// ErrTooManyParts is returned when money is split into more parts
+	// than [MaxParts].
+	ErrTooManyParts = errors.New("too many parts")
 )
 
 type (
@@ -45,7 +53,9 @@ type (
 )
 
 // currencyTable lists the supported currencies by code. It is a
-// placeholder until currency data is loaded from ISO 4217 at startup.
+// placeholder until currency data is loaded from [ISO 4217] at startup.
+//
+// [ISO 4217]: https://www.iso.org/iso-4217-currency-codes.html
 var currencyTable = map[CurrencyCode]Currency{
 	"GBP": {
 		"GBP", "£", 2,
@@ -70,7 +80,7 @@ var currencyTable = map[CurrencyCode]Currency{
 	},
 }
 
-// getCurrency returns the currency for code, or ErrUnknownCurrency if
+// getCurrency returns the currency for code, or [ErrUnknownCurrency] if
 // the code is not in the table.
 func getCurrency(code CurrencyCode) (Currency, error) {
 	currency, ok := currencyTable[code]
@@ -82,7 +92,7 @@ func getCurrency(code CurrencyCode) (Currency, error) {
 }
 
 // NewMoney returns an amount of money in the given currency. The amount
-// is in minor units. It returns ErrUnknownCurrency if the currency is
+// is in minor units. It returns [ErrUnknownCurrency] if the currency is
 // not supported.
 func NewMoney(amount int64, currency CurrencyCode) (Money, error) {
 	c, err := getCurrency(currency)
@@ -105,7 +115,7 @@ func (m Money) Currency() CurrencyCode {
 	return m.currency
 }
 
-// validateSameCurrency returns ErrCurrencyMismatch if m and o
+// validateSameCurrency returns [ErrCurrencyMismatch] if m and o
 // are in different currencies.
 func validateSameCurrency(m, o Money) error {
 	if m.currency != o.currency {
@@ -115,7 +125,7 @@ func validateSameCurrency(m, o Money) error {
 	return nil
 }
 
-// Add returns m + o. It returns ErrCurrencyMismatch if m and o are in
+// Add returns m + o. It returns [ErrCurrencyMismatch] if m and o are in
 // different currencies, and ErrOverflow if the result does not fit in
 // an int64.
 func (m Money) Add(o Money) (Money, error) {
@@ -135,7 +145,7 @@ func (m Money) Add(o Money) (Money, error) {
 	return NewMoney(m.amount+o.amount, m.currency)
 }
 
-// Subtract returns m - o. It returns ErrCurrencyMismatch if m and o are
+// Subtract returns m - o. It returns [ErrCurrencyMismatch] if m and o are
 // in different currencies, and ErrOverflow if the result does not fit
 // in an int64.
 func (m Money) Subtract(o Money) (Money, error) {
@@ -156,7 +166,7 @@ func (m Money) Subtract(o Money) (Money, error) {
 }
 
 // Compare returns -1 if m < o, 0 if m == o, and 1 if m > o.
-// It returns ErrCurrencyMismatch if m and o are in different currencies.
+// It returns [ErrCurrencyMismatch] if m and o are in different currencies.
 func (m Money) Compare(o Money) (int, error) {
 	err := validateSameCurrency(m, o)
 	if err != nil {
@@ -173,7 +183,7 @@ func (m Money) Compare(o Money) (int, error) {
 	return 0, nil
 }
 
-// Equal returns true if m == o, false otherwise. It returns ErrCurrencyMismatch
+// Equal returns true if m == o, false otherwise. It returns [ErrCurrencyMismatch]
 // if m and o are in different currencies.
 func (m Money) Equal(o Money) (bool, error) {
 	r, err := m.Compare(o)
@@ -184,7 +194,7 @@ func (m Money) Equal(o Money) (bool, error) {
 	return r == 0, nil
 }
 
-// LessThan returns true if m < o, false otherwise. It returns ErrCurrencyMismatch
+// LessThan returns true if m < o, false otherwise. It returns [ErrCurrencyMismatch]
 // if m and o are in different currencies.
 func (m Money) LessThan(o Money) (bool, error) {
 	r, err := m.Compare(o)
@@ -195,7 +205,7 @@ func (m Money) LessThan(o Money) (bool, error) {
 	return r < 0, nil
 }
 
-// GreaterThan returns true if m > o, false otherwise. It returns ErrCurrencyMismatch
+// GreaterThan returns true if m > o, false otherwise. It returns [ErrCurrencyMismatch]
 // if m and o are in different currencies.
 func (m Money) GreaterThan(o Money) (bool, error) {
 	r, err := m.Compare(o)
@@ -204,4 +214,40 @@ func (m Money) GreaterThan(o Money) (bool, error) {
 	}
 
 	return r > 0, nil
+}
+
+// MaxParts is the maximum number of parts Money can be split into.
+const MaxParts = 1000
+
+// Split divides m into p fairly. It returns p parts that sum up to m exactly.
+// Given a remainder r, the first r parts get one extra minor unit away from zero.
+// It returns [ErrTooFewParts] when p < 1 and [ErrTooManyParts] when p > [MaxParts].
+func (m Money) Split(p int) ([]Money, error) {
+	if p < 1 {
+		return nil, ErrTooFewParts
+	}
+
+	if p > MaxParts {
+		return nil, ErrTooManyParts
+	}
+
+	res := make([]Money, 0, p)
+	p64 := int64(p)
+	rem := m.amount % p64
+	quot := m.amount / p64
+
+	for i := 0; i < p; i++ {
+		amount := quot
+		if rem < 0 {
+			amount--
+			rem++
+		} else if rem > 0 {
+			amount++
+			rem--
+		}
+
+		res = append(res, Money{amount, m.currency})
+	}
+
+	return res, nil
 }
