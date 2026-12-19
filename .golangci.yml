@@ -1,0 +1,4 @@
+version: "2" # config format for golangci-lint v2
+linters:
+  enable:
+    - revive
