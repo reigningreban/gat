@@ -95,6 +95,16 @@ func NewMoney(amount int64, currency CurrencyCode) (Money, error) {
 	return money, nil
 }
 
+// Amount returns m's amount in minor units, 1050 is £10.50 in GBP.
+func (m Money) Amount() int64 {
+	return m.amount
+}
+
+// Currency returns the currency code of m.
+func (m Money) Currency() CurrencyCode {
+	return m.currency
+}
+
 // validateSameCurrency returns ErrCurrencyMismatch if m and o
 // are in different currencies.
 func validateSameCurrency(m, o Money) error {
