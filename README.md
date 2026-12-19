@@ -17,7 +17,7 @@ Early development.
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Project setup | In progress |
+| M0 | Project setup | Done |
 | M1 | Money type and fair splitting | Planned |
 | M2 | Ledger core | Planned |
 | M3 | Settle-up | Planned |
