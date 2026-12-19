@@ -95,52 +95,52 @@ func NewMoney(amount int64, currency CurrencyCode) (Money, error) {
 	return money, nil
 }
 
-// validateMoneyOperationParams returns ErrCurrencyMismatch if a and b
+// validateSameCurrency returns ErrCurrencyMismatch if m and o
 // are in different currencies.
-func validateMoneyOperationParams(a, b Money) error {
-	if a.currency != b.currency {
+func validateSameCurrency(m, o Money) error {
+	if m.currency != o.currency {
 		return ErrCurrencyMismatch
 	}
 
 	return nil
 }
 
-// Add returns a + b. It returns ErrCurrencyMismatch if a and b are in
+// Add returns m + o. It returns ErrCurrencyMismatch if m and o are in
 // different currencies, and ErrOverflow if the result does not fit in
 // an int64.
-func Add(a, b Money) (Money, error) {
-	err := validateMoneyOperationParams(a, b)
+func (m Money) Add(o Money) (Money, error) {
+	err := validateSameCurrency(m, o)
 	if err != nil {
 		return Money{}, err
 	}
 
-	if b.amount > 0 && a.amount > math.MaxInt64-b.amount {
+	if o.amount > 0 && m.amount > math.MaxInt64-o.amount {
 		return Money{}, ErrOverflow
 	}
 
-	if b.amount < 0 && a.amount < math.MinInt64-b.amount {
+	if o.amount < 0 && m.amount < math.MinInt64-o.amount {
 		return Money{}, ErrOverflow
 	}
 
-	return NewMoney(a.amount+b.amount, a.currency)
+	return NewMoney(m.amount+o.amount, m.currency)
 }
 
-// Subtract returns a - b. It returns ErrCurrencyMismatch if a and b are
+// Subtract returns m - o. It returns ErrCurrencyMismatch if m and o are
 // in different currencies, and ErrOverflow if the result does not fit
 // in an int64.
-func Subtract(a, b Money) (Money, error) {
-	err := validateMoneyOperationParams(a, b)
+func (m Money) Subtract(o Money) (Money, error) {
+	err := validateSameCurrency(m, o)
 	if err != nil {
 		return Money{}, err
 	}
 
-	if b.amount < 0 && a.amount > math.MaxInt64+b.amount {
+	if o.amount < 0 && m.amount > math.MaxInt64+o.amount {
 		return Money{}, ErrOverflow
 	}
 
-	if b.amount > 0 && a.amount < math.MinInt64+b.amount {
+	if o.amount > 0 && m.amount < math.MinInt64+o.amount {
 		return Money{}, ErrOverflow
 	}
 
-	return NewMoney(a.amount-b.amount, a.currency)
+	return NewMoney(m.amount-o.amount, m.currency)
 }

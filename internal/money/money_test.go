@@ -60,13 +60,13 @@ func TestAdd(t *testing.T) {
 	for _, c := range tests {
 		t.Run(fmt.Sprintf("%d %s+%d %s", c.a.amount, c.a.currency, c.b.amount, c.b.currency),
 			func(t *testing.T) {
-				got, err := Add(c.a, c.b)
+				got, err := c.a.Add(c.b)
 				if !errors.Is(err, c.wantErr) {
-					t.Fatalf("Add(%v, %v) failed; unexpected error; want %v; got %v", c.a, c.b, c.wantErr, err)
+					t.Fatalf("%v.Add(%v) failed; unexpected error; want %v; got %v", c.a, c.b, c.wantErr, err)
 				}
 
 				if !reflect.DeepEqual(got, c.want) {
-					t.Errorf("Add(%v, %v) failed. Want %v got %v", c.a, c.b, c.want, got)
+					t.Errorf("%v.Add(%v) failed. Want %v got %v", c.a, c.b, c.want, got)
 				}
 			})
 	}
@@ -92,13 +92,13 @@ func TestSubtract(t *testing.T) {
 	for _, c := range tests {
 		t.Run(fmt.Sprintf("%d %s-%d %s", c.a.amount, c.a.currency, c.b.amount, c.b.currency),
 			func(t *testing.T) {
-				got, err := Subtract(c.a, c.b)
+				got, err := c.a.Subtract(c.b)
 				if !errors.Is(err, c.wantErr) {
-					t.Fatalf("Subtract(%v, %v) failed; unexpected error; want %v; got %v", c.a, c.b, c.wantErr, err)
+					t.Fatalf("%v.Subtract(%v) failed; unexpected error; want %v; got %v", c.a, c.b, c.wantErr, err)
 				}
 
 				if !reflect.DeepEqual(got, c.want) {
-					t.Errorf("Subtract(%v, %v) failed. Want %v got %v", c.a, c.b, c.want, got)
+					t.Errorf("%v.Subtract(%v) failed. Want %v got %v", c.a, c.b, c.want, got)
 				}
 			})
 	}
