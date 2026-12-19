@@ -1,5 +1,7 @@
 # Gat
 
+[![CI](https://github.com/reigningreban/gat/actions/workflows/ci.yaml/badge.svg)](https://github.com/reigningreban/gat/actions/workflows/ci.yaml)
+
 **Group Accounts and Transfers.** An application for tracking and managing expenses as a group.
 
 At university, my friends and I had a word for one person paying for the others. "I gat you" meant I've got this one. "You gat me next time" meant the favour comes back round. Gat turns that habit into a system: it keeps track of who covered what, across currencies and places, and works out the simplest way for everyone to settle up.
@@ -18,7 +20,7 @@ Early development.
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Project setup | Done |
-| M1 | Money type and fair splitting | Planned |
+| M1 | Money type and fair splitting | In progress |
 | M2 | Ledger core | Planned |
 | M3 | Settle-up | Planned |
 | M4 | HTTP API | Planned |
