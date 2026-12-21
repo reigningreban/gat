@@ -3,8 +3,11 @@
 package money
 
 import (
+	"cmp"
 	"errors"
 	"math"
+	"math/bits"
+	"slices"
 )
 
 // Errors returned by this package.
@@ -28,6 +31,17 @@ var (
 	// ErrTooManyParts is returned when money is split into more parts
 	// than [MaxParts].
 	ErrTooManyParts = errors.New("too many parts")
+
+	// ErrOverflowWeightSum is returned when the sum of weights is
+	// outside the range of int64.
+	ErrOverflowWeightSum = errors.New("weights sum overflowed")
+
+	// ErrNegativeWeight is returned when a negative number is given as a weight.
+	// Weights are fractions of a whole so they must always be non-negative integers.
+	ErrNegativeWeight = errors.New("negative weight")
+
+	// ErrZeroWeightSum is returned when the sum of weights is zero.
+	ErrZeroWeightSum = errors.New("weights sum up to zero")
 )
 
 type (
@@ -247,6 +261,134 @@ func (m Money) Split(p int) ([]Money, error) {
 		}
 
 		res = append(res, Money{amount, m.currency})
+	}
+
+	return res, nil
+}
+
+type moneyWithRem struct {
+	mo  Money
+	idx int
+	w   int64
+	rem int64
+}
+
+// ratioOf returns the quotient and remainder of t*f/o.
+func ratioOf(t, f, o int64) (int64, int64) {
+	if o == 0 || f == 0 || t == 0 {
+		return 0, 0
+	}
+
+	sign := 1
+	var ut uint64
+	uf := uint64(f)
+	uo := uint64(o)
+	if t < 0 {
+		// For math.MinInt64, -t overflows and wraps back to math.MinInt64,
+		// whose uint64 conversion is 1<<63: the correct magnitude. The
+		// signed result in the return relies on the same wraparound when
+		// quot is 1<<63. Both are deliberate.
+		ut = uint64(-t)
+		sign = -1
+	} else {
+		ut = uint64(t)
+	}
+
+	hi, lo := bits.Mul64(ut, uf)
+	quot, rem := bits.Div64(hi, lo, uo)
+
+	return int64(quot) * int64(sign), int64(rem) * int64(sign)
+}
+
+func abs[T int | int64](x T) T {
+	if x < 0 {
+		return -x
+	}
+
+	return x
+}
+
+// WeightedSplit divides m into len(ws) parts in proportion to the
+// weights ws. The parts sum to m exactly and are returned in the same
+// order as ws.
+//
+// Each part first gets its rounded-down share. The leftover r minor units
+// are then given out one at a time, away from zero, to the r parts with
+// the largest remainders by size. A tie goes to the larger weight, then
+// to the earlier part. A zero weight always gets a zero part.
+//
+// It returns [ErrTooFewParts] when ws is empty, [ErrTooManyParts] when
+// len(ws) > [MaxParts], [ErrNegativeWeight] when any weight is negative,
+// [ErrOverflowWeightSum] when the sum of ws overflows int64, and
+// [ErrZeroWeightSum] when the weights sum to zero.
+func (m Money) WeightedSplit(ws []int64) ([]Money, error) {
+	if len(ws) < 1 {
+		return nil, ErrTooFewParts
+	}
+
+	if len(ws) > MaxParts {
+		return nil, ErrTooManyParts
+	}
+
+	var summedWs int64
+	for _, w := range ws {
+		if w < 0 {
+			return nil, ErrNegativeWeight
+		}
+		if summedWs > (math.MaxInt64 - w) {
+			return nil, ErrOverflowWeightSum
+		}
+		summedWs += w
+	}
+
+	if summedWs == 0 {
+		return nil, ErrZeroWeightSum
+	}
+
+	msWithRem := make([]moneyWithRem, 0, len(ws))
+
+	var summedAmounts int64
+	for i, w := range ws {
+		amount, r := ratioOf(m.amount, w, summedWs)
+		summedAmounts += amount
+		nm := Money{amount, m.currency}
+		mWithRem := moneyWithRem{
+			mo: nm, idx: i, w: w, rem: r,
+		}
+
+		msWithRem = append(msWithRem, mWithRem)
+	}
+
+	rem := m.amount - summedAmounts
+
+	slices.SortFunc(msWithRem, func(a, b moneyWithRem) int {
+		if a.rem != b.rem {
+			return cmp.Compare(abs(b.rem), abs(a.rem))
+		}
+
+		if a.w != b.w {
+			return cmp.Compare(b.w, a.w)
+		}
+
+		return a.idx - b.idx
+	})
+
+	i := 0
+	for rem != 0 {
+		if rem > 0 {
+			msWithRem[i].mo.amount++
+			rem--
+		} else {
+			msWithRem[i].mo.amount--
+			rem++
+		}
+
+		i++
+	}
+
+	res := make([]Money, len(ws))
+	for _, x := range msWithRem {
+		res[x.idx] = x.mo
 	}
 
 	return res, nil

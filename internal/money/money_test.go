@@ -231,3 +231,93 @@ func TestMoney_Split(t *testing.T) {
 		})
 	}
 }
+
+func TestMoney_WeightedSplit(t *testing.T) {
+	tests := []struct {
+		m       Money
+		ws      []int64
+		want    []Money
+		wantErr error
+	}{
+		// Exact shares, no leftover.
+		{Money{10, "USD"}, []int64{1, 2, 2}, []Money{{2, "USD"}, {4, "USD"}, {4, "USD"}}, nil},
+		{Money{1000, "GBP"}, []int64{50, 30, 20}, []Money{{500, "GBP"}, {300, "GBP"}, {200, "GBP"}}, nil},
+
+		// Leftover goes to the largest remainder.
+		{Money{10, "EUR"}, []int64{0, 1, 2}, []Money{{0, "EUR"}, {3, "EUR"}, {7, "EUR"}}, nil},
+
+		// Ties: equal remainder goes to the larger weight, then the earlier part.
+		{Money{2, "EUR"}, []int64{1, 3}, []Money{{0, "EUR"}, {2, "EUR"}}, nil},
+		{Money{100, "USD"}, []int64{1, 1, 1}, []Money{{34, "USD"}, {33, "USD"}, {33, "USD"}}, nil},
+
+		// Negative amounts: leftover goes away from zero.
+		{Money{-100, "USD"}, []int64{1, 1, 1}, []Money{{-34, "USD"}, {-33, "USD"}, {-33, "USD"}}, nil},
+		{Money{-7, "NGN"}, []int64{3, 0, 5, 1}, []Money{{-2, "NGN"}, {0, "NGN"}, {-4, "NGN"}, {-1, "NGN"}}, nil},
+
+		// Small and degenerate amounts.
+		{Money{7, "GHS"}, []int64{5}, []Money{{7, "GHS"}}, nil},
+		{Money{0, "GHS"}, []int64{1, 2}, []Money{{0, "GHS"}, {0, "GHS"}}, nil},
+		{Money{1, "GHS"}, []int64{1, 1, 1}, []Money{{1, "GHS"}, {0, "GHS"}, {0, "GHS"}}, nil},
+
+		// Extremes: t*w overflows int64 without the 128-bit intermediate.
+		{Money{math.MinInt64, "KWD"}, []int64{1}, []Money{{math.MinInt64, "KWD"}}, nil},
+		{Money{math.MinInt64, "KWD"}, []int64{1, 1}, []Money{{math.MinInt64 / 2, "KWD"}, {math.MinInt64 / 2, "KWD"}}, nil},
+		{Money{math.MaxInt64, "JPY"}, []int64{2, 3, 7}, []Money{{1537228672809129301, "JPY"}, {2305843009213693952, "JPY"}, {5380300354831952554, "JPY"}}, nil},
+		{Money{10, "JPY"}, []int64{math.MaxInt64 - 1, 1}, []Money{{10, "JPY"}, {0, "JPY"}}, nil},
+
+		// Errors.
+		{Money{10, "USD"}, nil, nil, ErrTooFewParts},
+		{Money{10, "USD"}, []int64{}, nil, ErrTooFewParts},
+		{Money{10, "USD"}, make([]int64, MaxParts+1), nil, ErrTooManyParts},
+
+		// Boundary: exactly MaxParts weights is allowed.
+		{Money{MaxParts, "USD"}, slices.Repeat([]int64{1}, MaxParts), slices.Repeat([]Money{{1, "USD"}}, MaxParts), nil},
+		{Money{10, "USD"}, []int64{1, -1}, nil, ErrNegativeWeight},
+		{Money{10, "USD"}, []int64{math.MaxInt64, 1}, nil, ErrOverflowWeightSum},
+		{Money{10, "USD"}, []int64{0, 0}, nil, ErrZeroWeightSum},
+	}
+
+	for _, c := range tests {
+		t.Run(fmt.Sprintf("%v.WeightedSplit(%v)", c.m, c.ws), func(t *testing.T) {
+			got, err := c.m.WeightedSplit(c.ws)
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("%v.WeightedSplit(%v) failed with unexpected error %v, want %v", c.m, c.ws, err, c.wantErr)
+			}
+
+			if err != nil {
+				return
+			}
+
+			if len(got) != len(c.ws) {
+				t.Fatalf("%v.WeightedSplit(%v) failed, got %d parts, it should have %d parts", c.m, c.ws, len(got), len(c.ws))
+			}
+
+			var totalWeight int64
+			for _, w := range c.ws {
+				totalWeight += w
+			}
+
+			total := Money{0, c.m.currency}
+			for i, p := range got {
+				q, _ := ratioOf(c.m.amount, c.ws[i], totalWeight)
+				if !isFairPart(c.m.amount, p.amount, q) {
+					t.Errorf("%v.WeightedSplit(%v) failed, %v is not a fair part", c.m, c.ws, p)
+				}
+
+				var addErr error
+				total, addErr = total.Add(p)
+				if addErr != nil {
+					t.Fatalf("%v.WeightedSplit(%v) failed with unexpected error: %v", c.m, c.ws, addErr)
+				}
+			}
+
+			if total.amount != c.m.amount {
+				t.Fatalf("%v.WeightedSplit(%v) failed, sum of parts got %d, want %d", c.m, c.ws, total.amount, c.m.amount)
+			}
+
+			if !slices.Equal(c.want, got) {
+				t.Errorf("%v.WeightedSplit(%v) failed, got %v, want %v", c.m, c.ws, got, c.want)
+			}
+		})
+	}
+}
