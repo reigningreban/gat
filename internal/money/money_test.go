@@ -3,10 +3,13 @@ package money
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
 func TestNewMoney(t *testing.T) {
@@ -71,6 +74,23 @@ func TestMoney_Add(t *testing.T) {
 				}
 			})
 	}
+}
+
+func TestMoney_Add_CurrencyMismatch(t *testing.T) {
+	currencies := slices.Sorted(maps.Keys(currencyTable))
+	rapid.Check(t, func(t *rapid.T) {
+		a := Money{rapid.Int64().Draw(t, "amount a"), rapid.SampledFrom(currencies).Draw(t, "currency a")}
+		rest := slices.DeleteFunc(slices.Clone(currencies), func(s CurrencyCode) bool {
+			return s == a.currency
+		})
+		b := Money{rapid.Int64().Draw(t, "amount b"), rapid.SampledFrom(rest).Draw(t, "currency b")}
+
+		_, err := a.Add(b)
+		if !errors.Is(err, ErrCurrencyMismatch) {
+			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, ErrCurrencyMismatch, err)
+		}
+
+	})
 }
 
 func TestMoney_Subtract(t *testing.T) {
