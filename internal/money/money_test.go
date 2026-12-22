@@ -89,7 +89,6 @@ func TestMoney_Add_CurrencyMismatch(t *testing.T) {
 		if !errors.Is(err, ErrCurrencyMismatch) {
 			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, ErrCurrencyMismatch, err)
 		}
-
 	})
 }
 
