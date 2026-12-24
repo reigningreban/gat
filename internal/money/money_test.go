@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/big"
 	"reflect"
 	"slices"
 	"testing"
 
 	"pgregory.net/rapid"
 )
+
+// currencies is a list of all the available currency codes
+var currencies = slices.Sorted(maps.Keys(currencyTable))
 
 func TestNewMoney(t *testing.T) {
 	tests := []struct {
@@ -77,7 +81,6 @@ func TestMoney_Add(t *testing.T) {
 }
 
 func TestMoney_Add_CurrencyMismatch(t *testing.T) {
-	currencies := slices.Sorted(maps.Keys(currencyTable))
 	rapid.Check(t, func(t *rapid.T) {
 		a := Money{rapid.Int64().Draw(t, "amount a"), rapid.SampledFrom(currencies).Draw(t, "currency a")}
 		rest := slices.DeleteFunc(slices.Clone(currencies), func(s CurrencyCode) bool {
@@ -88,6 +91,61 @@ func TestMoney_Add_CurrencyMismatch(t *testing.T) {
 		_, err := a.Add(b)
 		if !errors.Is(err, ErrCurrencyMismatch) {
 			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, ErrCurrencyMismatch, err)
+		}
+	})
+}
+
+func TestMoney_Add_Commutative(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		curr := rapid.SampledFrom(currencies).Draw(t, "currency")
+
+		a := Money{rapid.Int64().Draw(t, "amount a"), curr}
+		b := Money{rapid.Int64().Draw(t, "amount b"), curr}
+		aAddB, aAddBErr := a.Add(b)
+		bAddA, bAddAErr := b.Add(a)
+		if !errors.Is(aAddBErr, bAddAErr) {
+			t.Fatalf("%v.Add(%v) and %v.Add(%v) have different errors: %v and %v respectively", a, b, b, a, aAddBErr, bAddAErr)
+		}
+
+		if aAddBErr != nil {
+			return
+		}
+
+		if aAddB.amount != bAddA.amount {
+			t.Fatalf("%v.Add(%v) and %v.Add(%v) are not equal: %v and %v respectively", a, b, b, a, aAddB, bAddA)
+		}
+	})
+}
+
+func TestMoney_Add_Oracle(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		curr := rapid.SampledFrom(currencies).Draw(t, "currency")
+		a := Money{rapid.Int64().Draw(t, "amount a"), curr}
+		b := Money{rapid.Int64().Draw(t, "amount b"), curr}
+
+		bigA := big.NewInt(a.amount)
+		bigB := big.NewInt(b.amount)
+		oracleRes := new(big.Int).Add(bigA, bigB)
+
+		sum, err := a.Add(b)
+		if !oracleRes.IsInt64() {
+			if !errors.Is(err, ErrOverflow) {
+				t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, ErrOverflow, err)
+			}
+
+			return
+		}
+
+		if err != nil {
+			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, oracleRes.Int64(), err)
+		}
+
+		if sum.amount != oracleRes.Int64() {
+			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, oracleRes.Int64(), sum.amount)
+		}
+
+		if sum.currency != curr {
+			t.Fatalf("%v.Add(%v) failed with wrong currency, want %v, got %v", a, b, curr, sum.currency)
 		}
 	})
 }
