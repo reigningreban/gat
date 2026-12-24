@@ -50,10 +50,8 @@ func TestNewMoney(t *testing.T) {
 
 func TestMoney_Add(t *testing.T) {
 	tests := []struct {
-		a       Money
-		b       Money
-		want    Money
-		wantErr error
+		a, b, want Money
+		wantErr    error
 	}{
 		{Money{300, "USD"}, Money{5000, "USD"}, Money{5300, "USD"}, nil},
 		{Money{1, "GBP"}, Money{-1, "GBP"}, Money{0, "GBP"}, nil},
@@ -79,55 +77,56 @@ func TestMoney_Add(t *testing.T) {
 	}
 }
 
-func TestMoney_CurrencyMismatch(t *testing.T) {
-	ops := []struct {
-		name string
-		run  func(a, b Money) error
-	}{
-		{
-			name: "Add",
-			run: func(a, b Money) error {
-				_, err := a.Add(b)
-				return err
-			},
+// binaryOps lists every method that takes a second Money.
+var binaryOps = []struct {
+	name string
+	run  func(a, b Money) error
+}{
+	{
+		name: "Add",
+		run: func(a, b Money) error {
+			_, err := a.Add(b)
+			return err
 		},
-		{
-			name: "Subtract",
-			run: func(a, b Money) error {
-				_, err := a.Subtract(b)
-				return err
-			},
+	},
+	{
+		name: "Subtract",
+		run: func(a, b Money) error {
+			_, err := a.Subtract(b)
+			return err
 		},
-		{
-			name: "Compare",
-			run: func(a, b Money) error {
-				_, err := a.Compare(b)
-				return err
-			},
+	},
+	{
+		name: "Compare",
+		run: func(a, b Money) error {
+			_, err := a.Compare(b)
+			return err
 		},
-		{
-			name: "Equal",
-			run: func(a, b Money) error {
-				_, err := a.Equal(b)
-				return err
-			},
+	},
+	{
+		name: "Equal",
+		run: func(a, b Money) error {
+			_, err := a.Equal(b)
+			return err
 		},
-		{
-			name: "GreaterThan",
-			run: func(a, b Money) error {
-				_, err := a.GreaterThan(b)
-				return err
-			},
+	},
+	{
+		name: "GreaterThan",
+		run: func(a, b Money) error {
+			_, err := a.GreaterThan(b)
+			return err
 		},
-		{
-			name: "LessThan",
-			run: func(a, b Money) error {
-				_, err := a.LessThan(b)
-				return err
-			},
+	},
+	{
+		name: "LessThan",
+		run: func(a, b Money) error {
+			_, err := a.LessThan(b)
+			return err
 		},
-	}
+	},
+}
 
+func TestMoney_CurrencyMismatch(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		a := Money{rapid.Int64().Draw(t, "amount a"), rapid.SampledFrom(currencies).Draw(t, "currency a")}
 		rest := slices.DeleteFunc(slices.Clone(currencies), func(s CurrencyCode) bool {
@@ -135,13 +134,35 @@ func TestMoney_CurrencyMismatch(t *testing.T) {
 		})
 		b := Money{rapid.Int64().Draw(t, "amount b"), rapid.SampledFrom(rest).Draw(t, "currency b")}
 
-		for _, op := range ops {
+		for _, op := range binaryOps {
 			err := op.run(a, b)
 			if !errors.Is(err, ErrCurrencyMismatch) {
 				t.Fatalf("%v.%s(%v) failed, want %v, got %v", a, op.name, b, ErrCurrencyMismatch, err)
 			}
 		}
 	})
+}
+
+func TestMoney_ZeroValue(t *testing.T) {
+	valid := Money{10, "USD"}
+	tests := []struct {
+		name string
+		a, b Money
+	}{
+		{"left", Money{}, valid},
+		{"right", valid, Money{}},
+		{"both", Money{}, Money{}},
+	}
+
+	for _, op := range binaryOps {
+		for _, c := range tests {
+			t.Run(op.name+" "+c.name, func(t *testing.T) {
+				if err := op.run(c.a, c.b); !errors.Is(err, ErrInvalidMoney) {
+					t.Errorf("%v.%s(%v) failed, want %v, got %v", c.a, op.name, c.b, ErrInvalidMoney, err)
+				}
+			})
+		}
+	}
 }
 
 func TestMoney_Add_Commutative(t *testing.T) {
@@ -201,10 +222,8 @@ func TestMoney_Add_Oracle(t *testing.T) {
 
 func TestMoney_Subtract(t *testing.T) {
 	tests := []struct {
-		a       Money
-		b       Money
-		want    Money
-		wantErr error
+		a, b, want Money
+		wantErr    error
 	}{
 		{Money{4300, "EUR"}, Money{7000, "EUR"}, Money{-2700, "EUR"}, nil},
 		{Money{3456, "GHS"}, Money{874, "GHS"}, Money{2582, "GHS"}, nil},
@@ -266,13 +285,10 @@ func TestMoney_Subtract_Oracle(t *testing.T) {
 
 func TestMoney_Compare(t *testing.T) {
 	tests := []struct {
-		a               Money
-		b               Money
-		wantCompare     int
-		wantEqual       bool
-		wantGreaterThan bool
-		wantLessThan    bool
-		wantErr         error
+		a, b                                     Money
+		wantCompare                              int
+		wantEqual, wantGreaterThan, wantLessThan bool
+		wantErr                                  error
 	}{
 		{Money{4300, "EUR"}, Money{7000, "EUR"}, -1, false, false, true, nil},
 		{Money{10, "GBP"}, Money{10, "GBP"}, 0, true, false, false, nil},
@@ -353,6 +369,7 @@ func TestMoney_Split(t *testing.T) {
 		{Money{0, "GHS"}, 3, []Money{{0, "GHS"}, {0, "GHS"}, {0, "GHS"}}, nil},
 		{Money{2, "GHS"}, 3, []Money{{1, "GHS"}, {1, "GHS"}, {0, "GHS"}}, nil},
 		{Money{-3, "GHS"}, 4, []Money{{-1, "GHS"}, {-1, "GHS"}, {-1, "GHS"}, {0, "GHS"}}, nil},
+		{Money{}, 3, nil, ErrInvalidMoney},
 		{Money{100, "GBP"}, 0, nil, ErrTooFewParts},
 		{Money{10000, "GBP"}, 1001, nil, ErrTooManyParts},
 	}
@@ -470,6 +487,7 @@ func TestMoney_WeightedSplit(t *testing.T) {
 		{Money{10, "JPY"}, []int64{math.MaxInt64 - 1, 1}, []Money{{10, "JPY"}, {0, "JPY"}}, nil},
 
 		// Errors.
+		{Money{}, []int64{1, 2}, nil, ErrInvalidMoney},
 		{Money{10, "USD"}, nil, nil, ErrTooFewParts},
 		{Money{10, "USD"}, []int64{}, nil, ErrTooFewParts},
 		{Money{10, "USD"}, make([]int64, MaxParts+1), nil, ErrTooManyParts},

@@ -24,6 +24,10 @@ var (
 	// recognised.
 	ErrUnknownCurrency = errors.New("unknown currency")
 
+	// ErrInvalidMoney is returned when an operation is given the zero
+	// value of [Money], which has no currency.
+	ErrInvalidMoney = errors.New("invalid money")
+
 	// ErrTooFewParts is returned when money is split into fewer than
 	// one part.
 	ErrTooFewParts = errors.New("fewer than one part")
@@ -59,7 +63,8 @@ type (
 
 	// Money is an amount in a single currency, held as a whole number
 	// of minor units, so 1050 in GBP is £10.50. The zero value is not
-	// valid; create one with NewMoney.
+	// valid, and operations on it return [ErrInvalidMoney]; create one
+	// with [NewMoney].
 	Money struct {
 		amount   int64
 		currency CurrencyCode
@@ -129,9 +134,28 @@ func (m Money) Currency() CurrencyCode {
 	return m.currency
 }
 
-// validateSameCurrency returns [ErrCurrencyMismatch] if m and o
-// are in different currencies.
+// validate returns [ErrInvalidMoney] if m has no currency. Outside this
+// package only the zero value can lack one, since [NewMoney] rejects
+// unknown codes.
+func (m Money) validate() error {
+	if m.currency == "" {
+		return ErrInvalidMoney
+	}
+
+	return nil
+}
+
+// validateSameCurrency returns [ErrInvalidMoney] if m or o has no
+// currency, and [ErrCurrencyMismatch] if they are in different currencies.
 func validateSameCurrency(m, o Money) error {
+	if err := m.validate(); err != nil {
+		return err
+	}
+
+	if err := o.validate(); err != nil {
+		return err
+	}
+
 	if m.currency != o.currency {
 		return ErrCurrencyMismatch
 	}
@@ -140,7 +164,7 @@ func validateSameCurrency(m, o Money) error {
 }
 
 // Add returns m + o. It returns [ErrCurrencyMismatch] if m and o are in
-// different currencies, and ErrOverflow if the result does not fit in
+// different currencies, and [ErrOverflow] if the result does not fit in
 // an int64.
 func (m Money) Add(o Money) (Money, error) {
 	err := validateSameCurrency(m, o)
@@ -156,11 +180,11 @@ func (m Money) Add(o Money) (Money, error) {
 		return Money{}, ErrOverflow
 	}
 
-	return NewMoney(m.amount+o.amount, m.currency)
+	return Money{m.amount + o.amount, m.currency}, nil
 }
 
 // Subtract returns m - o. It returns [ErrCurrencyMismatch] if m and o are
-// in different currencies, and ErrOverflow if the result does not fit
+// in different currencies, and [ErrOverflow] if the result does not fit
 // in an int64.
 func (m Money) Subtract(o Money) (Money, error) {
 	err := validateSameCurrency(m, o)
@@ -176,7 +200,7 @@ func (m Money) Subtract(o Money) (Money, error) {
 		return Money{}, ErrOverflow
 	}
 
-	return NewMoney(m.amount-o.amount, m.currency)
+	return Money{m.amount - o.amount, m.currency}, nil
 }
 
 // Compare returns -1 if m < o, 0 if m == o, and 1 if m > o.
@@ -237,6 +261,10 @@ const MaxParts = 1000
 // Given a remainder r, the first r parts get one extra minor unit away from zero.
 // It returns [ErrTooFewParts] when p < 1 and [ErrTooManyParts] when p > [MaxParts].
 func (m Money) Split(p int) ([]Money, error) {
+	if err := m.validate(); err != nil {
+		return nil, err
+	}
+
 	if p < 1 {
 		return nil, ErrTooFewParts
 	}
@@ -275,6 +303,7 @@ type moneyWithRem struct {
 
 // ratioOf returns the quotient and remainder of t*f/o.
 // It returns 0 when o, f or t is 0.
+// f and o must not be negative, and f must not exceed o.
 func ratioOf(t, f, o int64) (int64, int64) {
 	if o == 0 || f == 0 || t == 0 {
 		return 0, 0
@@ -313,9 +342,9 @@ func abs[T int | int64](x T) T {
 // weights ws. The parts sum to m exactly and are returned in the same
 // order as ws.
 //
-// Each part first gets its rounded-down share. The leftover r minor units
-// are then given out one at a time, away from zero, to the r parts with
-// the largest remainders by size. A tie goes to the larger weight, then
+// Each part first gets its share, rounded toward zero. The leftover r minor
+// units are then given out one at a time, away from zero, to the r parts
+// with the largest remainders by size. A tie goes to the larger weight, then
 // to the earlier part. A zero weight always gets a zero part.
 //
 // It returns [ErrTooFewParts] when ws is empty, [ErrTooManyParts] when
@@ -323,6 +352,10 @@ func abs[T int | int64](x T) T {
 // [ErrOverflowWeightSum] when the sum of ws overflows int64, and
 // [ErrZeroWeightSum] when the weights sum to zero.
 func (m Money) WeightedSplit(ws []int64) ([]Money, error) {
+	if err := m.validate(); err != nil {
+		return nil, err
+	}
+
 	if len(ws) < 1 {
 		return nil, ErrTooFewParts
 	}
