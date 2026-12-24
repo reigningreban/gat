@@ -1,4 +1,4 @@
-// Package gat-api is the api interface to access gat
+// Gat-api is the api interface to access gat
 package main
 
 import "fmt"

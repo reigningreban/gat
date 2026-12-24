@@ -525,3 +525,53 @@ func TestMoney_WeightedSplit(t *testing.T) {
 		})
 	}
 }
+
+func TestMoney_WeightedSplit_Properties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		m := Money{
+			rapid.Int64().Draw(t, "amount"),
+			rapid.SampledFrom(currencies).Draw(t, "currency"),
+		}
+		// Capping each weight keeps the sum of weights within int64.
+		ws := rapid.SliceOfN(rapid.Int64Range(0, math.MaxInt64/MaxParts), 1, MaxParts).
+			Filter(func(ws []int64) bool {
+				return slices.Max(ws) > 0
+			}).Draw(t, "ws")
+
+		ms, err := m.WeightedSplit(ws)
+
+		if err != nil {
+			t.Fatalf("%v.WeightedSplit(%v) failed with unexpected error %v", m, ws, err)
+		}
+
+		if len(ms) != len(ws) {
+			t.Fatalf("%v.WeightedSplit(%v) failed, want %d parts, got %d", m, ws, len(ws), len(ms))
+		}
+
+		var sum int64
+
+		var totalWeight int64
+		for _, w := range ws {
+			totalWeight += w
+		}
+
+		for i, mo := range ms {
+			if mo.currency != m.currency {
+				t.Fatalf("%v.WeightedSplit(%v) failed, found part with wrong currency, want %s got %s", m, ws, m.currency, mo.currency)
+			}
+
+			product := new(big.Int).Mul(big.NewInt(ws[i]), big.NewInt(m.amount))
+			truncSplit := new(big.Int).Quo(product, big.NewInt(totalWeight))
+
+			if !isFairPart(m.amount, mo.amount, truncSplit.Int64()) {
+				t.Fatalf("%v.WeightedSplit(%v) failed, found part that is not a fair split, got %d", m, ws, mo.amount)
+			}
+
+			sum += mo.amount
+		}
+
+		if sum != m.amount {
+			t.Fatalf("%v.WeightedSplit(%v) failed, wrong sum of parts, want %d, got %d", m, ws, m.amount, sum)
+		}
+	})
+}

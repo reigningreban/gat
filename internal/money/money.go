@@ -274,6 +274,7 @@ type moneyWithRem struct {
 }
 
 // ratioOf returns the quotient and remainder of t*f/o.
+// It returns 0 when o, f or t is 0.
 func ratioOf(t, f, o int64) (int64, int64) {
 	if o == 0 || f == 0 || t == 0 {
 		return 0, 0
@@ -370,7 +371,7 @@ func (m Money) WeightedSplit(ws []int64) ([]Money, error) {
 			return cmp.Compare(b.w, a.w)
 		}
 
-		return a.idx - b.idx
+		return cmp.Compare(a.idx, b.idx)
 	})
 
 	i := 0
