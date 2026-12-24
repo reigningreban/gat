@@ -344,6 +344,7 @@ func TestMoney_Split(t *testing.T) {
 		want    []Money
 		wantErr error
 	}{
+		{Money{1000, "KWD"}, 1000, slices.Repeat([]Money{{1, "KWD"}}, 1000), nil},
 		{Money{100, "USD"}, 3, []Money{{34, "USD"}, {33, "USD"}, {33, "USD"}}, nil},
 		{Money{-100, "USD"}, 3, []Money{{-34, "USD"}, {-33, "USD"}, {-33, "USD"}}, nil},
 		{Money{200, "USD"}, 4, []Money{{50, "USD"}, {50, "USD"}, {50, "USD"}, {50, "USD"}}, nil},
@@ -389,6 +390,50 @@ func TestMoney_Split(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMoney_Split_Properties(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		m := Money{
+			rapid.Int64().Draw(t, "amount"),
+			rapid.SampledFrom(currencies).Draw(t, "currency"),
+		}
+		p := rapid.IntRange(1, MaxParts).Draw(t, "p")
+
+		ms, err := m.Split(p)
+
+		if err != nil {
+			t.Fatalf("%v.Split(%d) failed with unexpected error %v", m, p, err)
+		}
+
+		if len(ms) != p {
+			t.Fatalf("%v.Split(%d) failed, want %d parts, got %d", m, p, p, len(ms))
+		}
+
+		truncSplit := m.amount / int64(p)
+
+		var sum int64
+
+		for i, mo := range ms {
+			if mo.currency != m.currency {
+				t.Fatalf("%v.Split(%d) failed, found part with wrong currency, want %s got %s", m, p, m.currency, mo.currency)
+			}
+
+			if i > 0 && (abs(mo.amount) > abs(ms[i-1].amount)) {
+				t.Fatalf("%v.Split(%d) failed, found part with greater split than previous part, want less than or equal to %d, got %d", m, p, ms[i-1].amount, mo.amount)
+			}
+
+			if !isFairPart(m.amount, mo.amount, truncSplit) {
+				t.Fatalf("%v.Split(%d) failed, found part that is not fair split, got %d", m, p, mo.amount)
+			}
+
+			sum += mo.amount
+		}
+
+		if sum != m.amount {
+			t.Fatalf("%v.Split(%d) failed, wrong sum of parts, want %d, got %d", m, p, m.amount, sum)
+		}
+	})
 }
 
 func TestMoney_WeightedSplit(t *testing.T) {
