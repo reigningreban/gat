@@ -208,7 +208,6 @@ func TestMoney_Subtract(t *testing.T) {
 	}{
 		{Money{4300, "EUR"}, Money{7000, "EUR"}, Money{-2700, "EUR"}, nil},
 		{Money{3456, "GHS"}, Money{874, "GHS"}, Money{2582, "GHS"}, nil},
-		{Money{11, "USD"}, Money{12, "USD"}, Money{-1, "USD"}, nil},
 		{Money{math.MaxInt64 - 1, "KWD"}, Money{-1, "KWD"}, Money{math.MaxInt64, "KWD"}, nil},
 		{Money{math.MinInt64, "KWD"}, Money{0, "KWD"}, Money{math.MinInt64, "KWD"}, nil},
 		{Money{10, "JPY"}, Money{4356, "GHS"}, Money{}, ErrCurrencyMismatch},
@@ -229,6 +228,40 @@ func TestMoney_Subtract(t *testing.T) {
 				}
 			})
 	}
+}
+
+func TestMoney_Subtract_Oracle(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		curr := rapid.SampledFrom(currencies).Draw(t, "currency")
+		a := Money{rapid.Int64().Draw(t, "a amount"), curr}
+		b := Money{rapid.Int64().Draw(t, "b amount"), curr}
+
+		bigA := big.NewInt(a.amount)
+		bigB := big.NewInt(b.amount)
+		oracleRes := new(big.Int).Sub(bigA, bigB)
+
+		res, err := a.Subtract(b)
+
+		if !oracleRes.IsInt64() {
+			if !errors.Is(err, ErrOverflow) {
+				t.Fatalf("%v.Subtract(%v) failed, want %v, got %v", a, b, ErrOverflow, err)
+			}
+
+			return
+		}
+
+		if err != nil {
+			t.Fatalf("%v.Subtract(%v) failed, want %v got %v", a, b, oracleRes.Int64(), err)
+		}
+
+		if res.amount != oracleRes.Int64() {
+			t.Fatalf("%v.Subtract(%v) failed, want %v got %v", a, b, oracleRes.Int64(), res.amount)
+		}
+
+		if res.currency != curr {
+			t.Fatalf("%v.Subtract(%v) failed with wrong currency, want %v got %v", a, b, curr, res.currency)
+		}
+	})
 }
 
 func TestMoney_Compare(t *testing.T) {
