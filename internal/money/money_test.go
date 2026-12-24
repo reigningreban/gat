@@ -56,7 +56,6 @@ func TestMoney_Add(t *testing.T) {
 		wantErr error
 	}{
 		{Money{300, "USD"}, Money{5000, "USD"}, Money{5300, "USD"}, nil},
-		{Money{1234, "NGN"}, Money{4356, "NGN"}, Money{5590, "NGN"}, nil},
 		{Money{1, "GBP"}, Money{-1, "GBP"}, Money{0, "GBP"}, nil},
 		{Money{1, "NGN"}, Money{math.MaxInt64 - 1, "NGN"}, Money{math.MaxInt64, "NGN"}, nil},
 		{Money{-1, "NGN"}, Money{math.MinInt64 + 1, "NGN"}, Money{math.MinInt64, "NGN"}, nil},
@@ -80,7 +79,55 @@ func TestMoney_Add(t *testing.T) {
 	}
 }
 
-func TestMoney_Add_CurrencyMismatch(t *testing.T) {
+func TestMoney_CurrencyMismatch(t *testing.T) {
+	ops := []struct {
+		name string
+		run  func(a, b Money) error
+	}{
+		{
+			name: "Add",
+			run: func(a, b Money) error {
+				_, err := a.Add(b)
+				return err
+			},
+		},
+		{
+			name: "Subtract",
+			run: func(a, b Money) error {
+				_, err := a.Subtract(b)
+				return err
+			},
+		},
+		{
+			name: "Compare",
+			run: func(a, b Money) error {
+				_, err := a.Compare(b)
+				return err
+			},
+		},
+		{
+			name: "Equal",
+			run: func(a, b Money) error {
+				_, err := a.Equal(b)
+				return err
+			},
+		},
+		{
+			name: "GreaterThan",
+			run: func(a, b Money) error {
+				_, err := a.GreaterThan(b)
+				return err
+			},
+		},
+		{
+			name: "LessThan",
+			run: func(a, b Money) error {
+				_, err := a.LessThan(b)
+				return err
+			},
+		},
+	}
+
 	rapid.Check(t, func(t *rapid.T) {
 		a := Money{rapid.Int64().Draw(t, "amount a"), rapid.SampledFrom(currencies).Draw(t, "currency a")}
 		rest := slices.DeleteFunc(slices.Clone(currencies), func(s CurrencyCode) bool {
@@ -88,9 +135,11 @@ func TestMoney_Add_CurrencyMismatch(t *testing.T) {
 		})
 		b := Money{rapid.Int64().Draw(t, "amount b"), rapid.SampledFrom(rest).Draw(t, "currency b")}
 
-		_, err := a.Add(b)
-		if !errors.Is(err, ErrCurrencyMismatch) {
-			t.Fatalf("%v.Add(%v) failed, want %v, got %v", a, b, ErrCurrencyMismatch, err)
+		for _, op := range ops {
+			err := op.run(a, b)
+			if !errors.Is(err, ErrCurrencyMismatch) {
+				t.Fatalf("%v.%s(%v) failed, want %v, got %v", a, op.name, b, ErrCurrencyMismatch, err)
+			}
 		}
 	})
 }
